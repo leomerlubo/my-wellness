@@ -1,45 +1,12 @@
-# My Wellness
+# The Self Love App — Neon migration
 
-A mobile-first wellness tracker rebuilt from scratch for calories, activity, fasting and a simple timer.
+Original interface copied from the app owner's Base44 project. All records start empty; no personal data is stored in this repository. React/Vite, Vercel Node.js functions, Neon Postgres and Google authentication via Auth.js. 
 
-## Features
+## Setup
+1. Connect a new Neon Free database to the Vercel project using Storage → Neon integration. It should provide `DATABASE_URL`.
+2. Create a Google OAuth web client, set the authorized redirect URI to `https://<your-vercel-domain>/api/auth/callback/google` and add the intended account as a test user if necessary.
+3. Add Vercel environment variables `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` (random 32+ bytes), `ALLOWED_EMAIL` (your personal Google account), and `DATABASE_URL`.
+4. Redeploy. The server creates the wellness table and index on first authenticated request. Database access is scoped to the verified account and never exposed to the browser.
+5. Verify sign-in, profile editing, entry CRUD, saved meals and fasting/timer sessions before relying on the app.
 
-- Email/password and Google sign-in via Supabase Auth
-- Profile, BMR and TDEE calculation
-- Suggested or custom calorie goal
-- Daily food and activity logging
-- Saved food menus
-- Searchable activity catalog with estimated calorie burn
-- Historical date navigation and edit/delete logs
-- Fasting sessions, milestones, longest fast and total fasting time
-- Timezone, hashtag and color customization
-- Lightweight timer
-- Capacitor Android packaging
-
-## Local setup
-
-1. Copy `.env.example` to `.env`.
-2. Add a Supabase project URL and publishable key.
-3. Run the SQL in `supabase/schema.sql` in a fresh Supabase project.
-4. Enable Email/Password and Google in Supabase Auth.
-5. `npm install`
-6. `npm run dev`
-
-Without Supabase variables, the project still builds and uses a local preview store for UI development. Production should use Supabase.
-
-## Android
-
-After dependencies are installed:
-
-```bash
-npm run build
-npx cap add android
-npx cap sync android
-npx cap open android
-```
-
-Use a release keystore for production distribution. Do not commit keystores or secret keys.
-
-## Security
-
-The browser/mobile client uses only the Supabase publishable key. The schema enables RLS on every user table and restricts rows to `auth.uid() = user_id`.
+Local: npm install; npm run dev (UI only). Use vercel dev for full backend. No Base44/Supabase services required.
