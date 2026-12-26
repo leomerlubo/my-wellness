@@ -7,7 +7,7 @@ export function AuthProvider({children}){
      const response=await fetch('/api/auth/session',{credentials:'same-origin',cache:'no-store'});
      if(!response.ok)throw new Error('Sign-in service is not configured yet.');
      const data=await response.json();
-     setState({isLoadingAuth:false,user:data.user??null,error:null});
+     setState({isLoadingAuth:false,user:data?.user??null,error:null});
    }catch(e){setState({isLoadingAuth:false,user:null,error:e.message});}
  }
  useEffect(()=>{check()},[]);
