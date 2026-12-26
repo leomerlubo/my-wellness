@@ -42,7 +42,7 @@ const getHashtag = (user) => {
   }
   // Use Manila date for hashtag rotation
   const manilaDate = getManilaDate();
-  const dayOfMonth = manilaDate.getDate();
+  const dayOfMonth = manilaDate.getUTCDate();
   return AUTO_HASHTAGS[(dayOfMonth - 1) % AUTO_HASHTAGS.length];
 };
 
@@ -136,8 +136,8 @@ export default function Home() {
 
   const handleDateSelect = (date) => {
     if (date) {
-      // Calendar returns local dates — convert to Manila date string then back to UTC-based date
-      const str = toManilaDateString(date);
+      // Calendar selection is a calendar day, not a timestamp. Preserve the chosen day.
+      const str = format(date, 'yyyy-MM-dd');
       setSelectedDate(new Date(str + 'T00:00:00Z'));
     }
   };
@@ -145,7 +145,9 @@ export default function Home() {
   // Calorie entries — filtered by Manila date string
   const { data: entries = [], isLoading } = useQuery({
     queryKey: ['calorieEntries', selectedDateString],
-    queryFn: () => wellness.entities.CalorieEntry.filter({ date: selectedDateString })
+    queryFn: () => wellness.entities.CalorieEntry.filter({ date: selectedDateString }),
+    refetchInterval: 60000,
+    refetchIntervalInBackground: false
   });
 
   // Fasting sessions
@@ -306,7 +308,7 @@ export default function Home() {
           {user?.name &&
           <p className="text-center text-sm mt-1 text-[hsl(var(--chart-4))]">
               {(() => {
-              const hour = getManilaDate().getHours();
+              const hour = getManilaDate().getUTCHours();
               if (hour < 12) return 'Good Morning';
               if (hour < 18) return 'Good Afternoon';
               return 'Good Evening';
@@ -345,7 +347,7 @@ export default function Home() {
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0" align="center">
-                      <Calendar mode="single" selected={selectedDate} onSelect={handleDateSelect} initialFocus disabled={(date) => toManilaDateString(date) > todayManila} />
+                      <Calendar mode="single" selected={new Date(selectedDateString + 'T12:00:00')} onSelect={handleDateSelect} initialFocus disabled={(date) => format(date, 'yyyy-MM-dd') > todayManila} />
                     </PopoverContent>
                   </Popover>
                   <Button variant="outline" size="icon" onClick={goToNextDay} disabled={isToday} className="h-9 w-9 rounded-full border-slate-200 hover:bg-slate-50 disabled:opacity-30">
