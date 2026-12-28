@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { wellness } from '@/api/wellnessClient';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, ChevronLeft, ChevronRight, Settings, Timer } from 'lucide-react';
+import { Plus, ChevronLeft, ChevronRight, Settings, Timer, Pencil } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,9 @@ import FastingHistory from '@/components/fasting/FastingHistory';
 import EditFastingModal from '@/components/EditFastingModal';
 import TimerModal from '@/components/timer/TimerModal';
 
-const DEFAULT_CALORIE_LIMIT = 1800;
+import { getDailyCalorieLimit } from '@/lib/dailyCalorieLimit';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 // Manila / Philippines is always UTC+8 (no DST)
 const MANILA_TIMEZONE_OFFSET = 8;
 
@@ -63,6 +65,8 @@ const toManilaDateString = (date) => {
 export default function Home() {
   const [modalType, setModalType] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [limitEdit, setLimitEdit] = useState(null);
+  const [limitDraft, setLimitDraft] = useState('');
   const [editingFasting, setEditingFasting] = useState(null);
   const [showTimerModal, setShowTimerModal] = useState(false);
   const urlParams = new URLSearchParams(window.location.search);
@@ -84,7 +88,6 @@ export default function Home() {
     queryFn: () => wellness.auth.me()
   });
 
-  const dailyLimit = user?.calorie_limit || DEFAULT_CALORIE_LIMIT;
   const colors = user?.custom_colors || {
     background: '#f8fafc',
     primary: '#4f46e5',
@@ -99,26 +102,50 @@ export default function Home() {
   };
 
   // The date string used for filtering/logging — always in Manila time
-  const todayManila = toManilaDateString(new Date());
+  const [todayManila, setTodayManila] = useState(() => toManilaDateString(new Date()));
   // The date string for the selected day (calendar picker uses local dates, convert to Manila)
   const selectedDateString = toManilaDateString(selectedDate);
   const isToday = selectedDateString === todayManila;
+  const dailyLimit = getDailyCalorieLimit(user, selectedDateString);
 
-  // Auto-advance selectedDate when Manila midnight ticks over
+  // Stay on a historical date when viewing it. If viewing today, advance
+  // to the next Manila day at midnight, including after resuming the app.
   useEffect(() => {
     const checkMidnight = () => {
       const newToday = toManilaDateString(new Date());
       if (newToday !== todayManila) {
-        // Day has changed — if user was on "today", advance to new today
-        if (selectedDateString === todayManila) {
-          setSelectedDate(new Date(newToday + 'T00:00:00Z'));
-        }
+        setTodayManila(newToday);
+        setSelectedDate(previous => toManilaDateString(previous) === todayManila
+          ? new Date(newToday + 'T00:00:00Z') : previous);
         queryClient.invalidateQueries({ queryKey: ['calorieEntries'] });
+        queryClient.invalidateQueries({ queryKey: ['currentUser'] });
       }
     };
-    const interval = setInterval(checkMidnight, 60000); // check every minute
-    return () => clearInterval(interval);
-  }, [todayManila, selectedDateString]);
+    checkMidnight();
+    const interval = setInterval(checkMidnight, 1000);
+    window.addEventListener('focus', checkMidnight);
+    document.addEventListener('visibilitychange', checkMidnight);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', checkMidnight);
+      document.removeEventListener('visibilitychange', checkMidnight);
+    };
+  }, [todayManila, queryClient]);
+
+  const dailyLimitMutation = useMutation({
+    mutationFn: ({ date, limit }) => wellness.auth.setDailyLimit(date, limit),
+    onSuccess: (updatedProfile) => {
+      queryClient.setQueryData(['currentUser'], updatedProfile);
+      queryClient.invalidateQueries({ queryKey: ['currentUser'] });
+      setLimitEdit(null);
+    }
+  });
+
+  const openDailyLimit = () => {
+    dailyLimitMutation.reset();
+    setLimitDraft(String(dailyLimit));
+    setLimitEdit(selectedDateString);
+  };
 
   const goToPreviousDay = () => {
     const currentStr = toManilaDateString(selectedDate);
@@ -360,6 +387,14 @@ export default function Home() {
                   <CalorieCircle remaining={remaining} limit={dailyLimit} consumed={netCalories > 0 ? netCalories : 0} />
                 </motion.div>
 
+                {selectedDateString < todayManila && (
+                  <div className="flex justify-center -mt-2 mb-4">
+                    <Button variant="ghost" size="sm" onClick={openDailyLimit} disabled={!user} className="gap-1.5 text-slate-600">
+                      <Pencil className="w-3.5 h-3.5" /> Edit day's limit
+                    </Button>
+                  </div>
+                )}
+
                 {/* Stats Row */}
                 <motion.div className="grid grid-cols-2 gap-3 mb-4" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
                   <div className="bg-indigo-50 rounded-2xl p-3 text-center">
@@ -430,6 +465,31 @@ export default function Home() {
       </div>
 
       {/* Modals */}
+      <Dialog open={limitEdit !== null} onOpenChange={open => { if (!open && !dailyLimitMutation.isPending) setLimitEdit(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Edit daily calorie limit</DialogTitle></DialogHeader>
+          <form onSubmit={event => {
+            event.preventDefault();
+            const limit = Number(limitDraft);
+            if (limitEdit && Number.isFinite(limit) && limit > 0) dailyLimitMutation.mutate({ date: limitEdit, limit });
+          }} className="space-y-4">
+            <p className="text-sm text-slate-500">
+              {limitEdit ? format(new Date(limitEdit + 'T12:00:00'), 'MMM d, yyyy') : ''} · Only this date will change.
+            </p>
+            <label className="block text-sm font-medium text-slate-700">
+              Limit (kcal)
+              <Input type="number" min="1" step="1" required value={limitDraft} onChange={event => setLimitDraft(event.target.value)} className="mt-2" disabled={dailyLimitMutation.isPending} />
+            </label>
+            {dailyLimitMutation.isError && <p role="alert" className="text-sm text-red-600">{dailyLimitMutation.error?.message || 'Unable to save. Try again.'}</p>}
+            <DialogFooter>
+              {limitEdit && user?.calorie_limit_overrides?.[limitEdit] != null && (
+                <Button type="button" variant="outline" disabled={dailyLimitMutation.isPending} onClick={() => dailyLimitMutation.mutate({ date: limitEdit, limit: null })}>Restore original</Button>
+              )}
+              <Button type="submit" disabled={dailyLimitMutation.isPending || !Number.isFinite(Number(limitDraft)) || Number(limitDraft) <= 0}>{dailyLimitMutation.isPending ? 'Saving…' : 'Save limit'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <AddEntryModal
         isOpen={modalType !== null}
         onClose={() => setModalType(null)}

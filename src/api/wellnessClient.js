@@ -12,6 +12,6 @@ const entity = name => ({
  delete:(id)=>call('delete',{entity:name,id}),
 });
 export const wellness = {
- auth:{me:()=>call('profile'),updateMe:data=>call('updateProfile',{data})},
+ auth:{me:()=>call('profile'),updateMe:data=>call('updateProfile',{data}),setDailyLimit:(date,calorie_limit)=>call('setDailyLimit',{data:{date,calorie_limit}})},
  entities:Object.fromEntries(['CalorieEntry','FastingSession','TimerSession','SavedMenu','SavedActivity'].map(name=>[name,entity(name)]))
 };

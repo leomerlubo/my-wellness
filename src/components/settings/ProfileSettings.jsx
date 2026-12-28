@@ -368,6 +368,7 @@ export default function ProfileSettings({ profile, onSave, isLoading }) {
           <DialogHeader>
             <DialogTitle>Calorie Goal</DialogTitle>
           </DialogHeader>
+          <p className="text-sm text-slate-500">Changes apply to today and future days. Previous days keep their own limit. A new day begins at midnight Manila time.</p>
           <RadioGroup
             value={formData.calorie_limit_type}
             onValueChange={(value) => setFormData({ ...formData, calorie_limit_type: value })}

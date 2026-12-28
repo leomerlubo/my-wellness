@@ -41,7 +41,48 @@ export async function POST(req){
  }
  if(action==='updateProfile'){
  const clean=profile.parse(data);
- const [r]=await db`INSERT INTO wellness_records(owner,entity,id,data) VALUES(${owner},'Profile','profile',${JSON.stringify(clean)}::jsonb) ON CONFLICT(owner,entity,id) DO UPDATE SET data=wellness_records.data||EXCLUDED.data,updated_at=now() RETURNING data`;
+ // Save effective-dated goal changes atomically in the profile. The existing
+ // goal becomes the baseline for dates before the first recorded change.
+ const [r]=await db`
+ INSERT INTO wellness_records(owner,entity,id,data)
+ SELECT ${owner},'Profile','profile',patch ||
+   CASE WHEN patch ? 'calorie_limit' THEN jsonb_build_object(
+     'calorie_limit_baseline',1800,
+     'calorie_limit_history',jsonb_build_object((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date::text,patch->'calorie_limit')
+   ) ELSE '{}'::jsonb END
+ FROM (SELECT ${JSON.stringify(clean)}::jsonb AS patch) p WHERE TRUE
+ ON CONFLICT(owner,entity,id) DO UPDATE SET
+   data=wellness_records.data || (EXCLUDED.data - 'calorie_limit_baseline' - 'calorie_limit_history') ||
+   CASE WHEN EXCLUDED.data ? 'calorie_limit' AND
+     COALESCE(wellness_records.data->'calorie_limit','1800'::jsonb) IS DISTINCT FROM EXCLUDED.data->'calorie_limit'
+   THEN jsonb_build_object(
+     'calorie_limit_baseline',COALESCE(wellness_records.data->'calorie_limit_baseline',wellness_records.data->'calorie_limit','1800'::jsonb),
+     'calorie_limit_history',COALESCE(wellness_records.data->'calorie_limit_history','{}'::jsonb) ||
+       jsonb_build_object((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date::text,EXCLUDED.data->'calorie_limit')
+   ) ELSE '{}'::jsonb END,
+   updated_at=now()
+ RETURNING data`;
+ return json({name:actor.name,email:actor.email,...r.data});
+ }
+ if(action==='setDailyLimit'){
+ const {date,calorie_limit:limit}=z.object({
+   date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+   calorie_limit:z.number().finite().positive().nullable()
+ }).parse(data);
+ const parsed=new Date(date+'T00:00:00Z');
+ const today=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,10);
+ if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||date>=today)return json({error:'Choose a valid previous date.'},400);
+ // Explicit overrides affect one historical date only. A null removes an override.
+ const override=JSON.stringify(limit===null?{}:{[date]:limit});
+ const [r]=await db`
+ INSERT INTO wellness_records(owner,entity,id,data)
+ VALUES(${owner},'Profile','profile',jsonb_build_object('calorie_limit_overrides',${override}::jsonb))
+ ON CONFLICT(owner,entity,id) DO UPDATE SET
+ data=wellness_records.data || jsonb_build_object('calorie_limit_overrides',
+   (COALESCE(wellness_records.data->'calorie_limit_overrides','{}'::jsonb) - ${date}::text) ||
+   (EXCLUDED.data->'calorie_limit_overrides')),
+ updated_at=now()
+ RETURNING data`;
  return json({name:actor.name,email:actor.email,...r.data});
  }
  const schema=Object.hasOwn(schemas,entity)?schemas[entity]:null;if(!schema)return json({error:'Unknown entity'},400);
