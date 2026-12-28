@@ -3,34 +3,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Search, Dumbbell } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 
-const DEFAULT_ACTIVITIES = [
-  { name: 'Walking (slow pace)', speed_kmh: '3-4', calories_per_hour: 200 },
-  { name: 'Walking (normal pace)', speed_kmh: '4-5', calories_per_hour: 280 },
-  { name: 'Walking (brisk)', speed_kmh: '5.5-6.5', calories_per_hour: 350 },
-  { name: 'Jogging (light)', speed_kmh: '6-8', calories_per_hour: 450 },
-  { name: 'Running (moderate)', speed_kmh: '8-10', calories_per_hour: 600 },
-  { name: 'Running (fast)', speed_kmh: '10-12', calories_per_hour: 750 },
-  { name: 'Biking (leisure)', speed_kmh: '10-15', calories_per_hour: 300 },
-  { name: 'Biking (moderate)', speed_kmh: '15-20', calories_per_hour: 450 },
-  { name: 'Biking (vigorous)', speed_kmh: '20-25', calories_per_hour: 600 },
-  { name: 'Swimming (leisure)', speed_kmh: '-', calories_per_hour: 400 },
-  { name: 'Swimming (laps)', speed_kmh: '-', calories_per_hour: 550 },
-  { name: 'Hiking', speed_kmh: '3-5', calories_per_hour: 400 },
-  { name: 'Yoga', speed_kmh: '-', calories_per_hour: 180 },
-  { name: 'Weight Training', speed_kmh: '-', calories_per_hour: 350 },
-  { name: 'Dancing', speed_kmh: '-', calories_per_hour: 350 },
-  { name: 'Jump Rope', speed_kmh: '-', calories_per_hour: 700 },
-  { name: 'Daily Chores', speed_kmh: '-', calories_per_hour: 200 },
-  { name: 'Gardening', speed_kmh: '-', calories_per_hour: 250 },
-];
+import { DEFAULT_ACTIVITIES, hourlyActivityCalories } from '@/lib/activityCalories';
 
-export default function ActivityPickerModal({ isOpen, onClose, onSelect, savedActivities = [] }) {
+export default function ActivityPickerModal({ isOpen, onClose, onSelect, savedActivities = [], weightKg }) {
   const [search, setSearch] = useState('');
 
   const allActivities = [...savedActivities, ...DEFAULT_ACTIVITIES];
   
   const filteredActivities = allActivities.filter(a => 
-    a.name.toLowerCase().includes(search.toLowerCase())
+    `${a.name} ${a.description || ''} ${a.speed_kmh || ''} ${a.name.startsWith('Biking') ? 'cycling' : ''}`.toLowerCase().includes(search.toLowerCase())
   );
 
   const handleSelect = (activity) => {
@@ -77,6 +58,7 @@ export default function ActivityPickerModal({ isOpen, onClose, onSelect, savedAc
                 />
               </div>
 
+              <p className="text-xs text-slate-500 mb-3">Default estimates show active calories based on your profile weight. Saved custom rates are unchanged.</p>
               <div className="overflow-y-auto flex-1 space-y-2">
                 {filteredActivities.map((activity, index) => (
                   <motion.button
@@ -96,10 +78,11 @@ export default function ActivityPickerModal({ isOpen, onClose, onSelect, savedAc
                         {activity.speed_kmh && activity.speed_kmh !== '-' && (
                           <p className="text-xs text-slate-400">{activity.speed_kmh} km/h</p>
                         )}
+                        {activity.description && <p className="text-xs text-slate-500">{activity.description}</p>}
                       </div>
                     </div>
                     <span className="text-emerald-600 font-semibold text-sm">
-                      ~{activity.calories_per_hour}/hr
+                      {hourlyActivityCalories(activity, weightKg) === null ? "Set profile weight" : `~${Math.round(hourlyActivityCalories(activity, weightKg))}/hr`}
                     </span>
                   </motion.button>
                 ))}

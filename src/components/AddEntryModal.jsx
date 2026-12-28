@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Utensils, Dumbbell, BookOpen } from 'lucide-react';
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { wellness } from '@/api/wellnessClient';
 import MenuPickerModal from './MenuPickerModal';
 import ActivityPickerModal from './ActivityPickerModal';
+import { estimateActivityCalories } from '@/lib/activityCalories';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,12 +20,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selectedDate }) {
+export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selectedDate, weightKg }) {
   const [name, setName] = useState('');
   const [calories, setCalories] = useState('');
   const [hours, setHours] = useState('0');
   const [minutes, setMinutes] = useState('30');
   const [selectedActivity, setSelectedActivity] = useState(null);
+  const [manualActivityCalories, setManualActivityCalories] = useState(false);
   const [showMenuPicker, setShowMenuPicker] = useState(false);
   const [showActivityPicker, setShowActivityPicker] = useState(false);
   const [showSavePrompt, setShowSavePrompt] = useState(false);
@@ -55,35 +57,26 @@ export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selecte
     ? menus.filter(m => m.name.toLowerCase().includes(name.toLowerCase()))
     : [];
 
-  const calculateCalories = () => {
-    if (!selectedActivity) return 0;
-    const totalHours = parseFloat(hours || 0) + parseFloat(minutes || 0) / 60;
-    return Math.round(selectedActivity.calories_per_hour * totalHours);
-  };
+  const estimatedCalories = estimateActivityCalories(selectedActivity, weightKg, hours, minutes);
+  const hasAutoEstimate = !isFood && selectedActivity && !manualActivityCalories;
+  const displayedCalories = hasAutoEstimate ? (estimatedCalories === null ? '' : String(estimatedCalories)) : calories;
 
   const handleActivitySelect = (activity) => {
     setSelectedActivity(activity);
     setName(activity.name);
-    const estimated = Math.round(activity.calories_per_hour * (parseFloat(hours || 0) + parseFloat(minutes || 0) / 60));
-    setCalories(estimated.toString());
+    setManualActivityCalories(false);
+    setCalories('');
   };
 
-  // Update calories when duration changes
-  React.useEffect(() => {
-    if (selectedActivity && !isFood) {
-      const estimated = calculateCalories();
-      setCalories(estimated.toString());
-    }
-  }, [hours, minutes, selectedActivity]);
-  
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!name || !calories) return;
+    if (!name.trim() || displayedCalories === '' || !Number.isFinite(Number(displayedCalories)) || Number(displayedCalories) < 0) return;
+    if (!isFood && Number(hours || 0) * 60 + Number(minutes || 0) <= 0) return;
     
     const entry = {
       type,
       name,
-      calories: parseInt(calories),
+      calories: parseInt(displayedCalories, 10),
       date: selectedDate || new Date().toISOString().split('T')[0]
     };
 
@@ -111,6 +104,7 @@ export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selecte
     setHours('0');
     setMinutes('30');
     setSelectedActivity(null);
+    setManualActivityCalories(false);
   };
 
   const handleSaveAndSubmit = () => {
@@ -212,7 +206,15 @@ export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selecte
                   <div className="relative mt-1.5">
                     <Input
                       value={name}
-                      onChange={(e) => { setName(e.target.value); setShowAutocomplete(true); }}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setShowAutocomplete(true);
+                        if (!isFood && selectedActivity && e.target.value !== selectedActivity.name) {
+                          setCalories(displayedCalories);
+                          setSelectedActivity(null);
+                          setManualActivityCalories(false);
+                        }
+                      }}
                       onFocus={() => setShowAutocomplete(true)}
                       onBlur={() => setTimeout(() => setShowAutocomplete(false), 150)}
                       placeholder={isFood ? "e.g., Chicken Salad" : "e.g., Walking"}
@@ -278,17 +280,27 @@ export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selecte
                 <div>
                   <Label className="text-slate-600 text-sm">
                     Calories {isFood ? 'consumed' : 'burned'}
-                    {!isFood && selectedActivity && (
-                      <span className="text-slate-400 font-normal"> (estimated)</span>
+                    {hasAutoEstimate && (
+                      <span className="text-slate-400 font-normal"> ({selectedActivity.met != null ? 'estimated active calories' : 'estimated from saved rate'})</span>
                     )}
                   </Label>
                   <Input
                     type="number"
-                    value={calories}
-                    onChange={(e) => setCalories(e.target.value)}
+                    min="0"
+                    value={displayedCalories}
+                    onChange={(e) => {
+                      setCalories(e.target.value);
+                      if (!isFood && selectedActivity) setManualActivityCalories(true);
+                    }}
                     placeholder="e.g., 350"
                     className="mt-1.5 h-12 rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-indigo-500"
                   />
+                  {!isFood && selectedActivity?.met != null && estimatedCalories === null && (
+                    <p className="mt-1 text-xs text-slate-500">Set your weight in Profile for an estimate, or enter calories manually.</p>
+                  )}
+                  {!isFood && selectedActivity && manualActivityCalories && estimatedCalories !== null && (
+                    <button type="button" className="mt-1 text-xs text-emerald-600" onClick={() => setManualActivityCalories(false)}>Use estimate ({estimatedCalories} kcal)</button>
+                  )}
                 </div>
                 
                 <Button
@@ -317,6 +329,7 @@ export default function AddEntryModal({ isOpen, onClose, onSubmit, type, selecte
             onClose={() => setShowActivityPicker(false)}
             onSelect={handleActivitySelect}
             savedActivities={savedActivities}
+            weightKg={weightKg}
           />
 
           <AlertDialog open={showSavePrompt} onOpenChange={setShowSavePrompt}>

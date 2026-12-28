@@ -435,7 +435,8 @@ export default function Home() {
         onClose={() => setModalType(null)}
         onSubmit={(data) => createEntryMutation.mutate({ ...data, date: selectedDateString })}
         type={modalType || 'food'}
-        selectedDate={selectedDateString} />
+        selectedDate={selectedDateString}
+        weightKg={user?.weight_kg} />
       
       <EditEntryModal isOpen={editingEntry !== null} onClose={() => setEditingEntry(null)} entry={editingEntry} onSave={handleSaveEntry} />
       <EditFastingModal isOpen={editingFasting !== null} onClose={() => setEditingFasting(null)} session={editingFasting} onSave={handleSaveFasting} />
