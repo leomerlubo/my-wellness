@@ -1,19 +1,25 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
-export default function CalorieCircle({ remaining, limit, consumed, progressColor = '#4F46E5' }) {
-  const percentage = Math.min(consumed / limit * 100, 100);
-  const isWarning = consumed >= 1500;
-  const isOver = consumed >= limit;
+// Remaining balance bands scale with the user's current calorie limit.
+function getBalanceColor(remaining, limit) {
+  const ratio = Number(limit) > 0 ? remaining / limit : 0;
+  if (ratio <= 5 / 12) return '#FF3030'; // 750 of 1800, inclusive
+  if (ratio <= 0.50) return '#F97316';
+  if (ratio <= 0.60) return '#F5D76E';
+  if (ratio <= 0.70) return '#EAB308';
+  if (ratio <= 0.80) return '#84CC16';
+  if (ratio <= 0.90) return '#16A34A';
+  return '#16C60C';
+}
 
+export default function CalorieCircle({ remaining, limit, consumed }) {
+  const percentage = Number(limit) > 0
+    ? Math.max(0, Math.min(consumed / limit * 100, 100))
+    : 0;
+  const balanceColor = getBalanceColor(remaining, limit);
   const circumference = 2 * Math.PI * 100;
   const strokeDashoffset = circumference - percentage / 100 * circumference;
-
-  const getColor = () => {
-    if (isOver) return '#EF4444';
-    if (isWarning) return '#F97316';
-    return progressColor;
-  };
 
   return (
     <div className="relative w-56 h-56 flex items-center justify-center">
@@ -32,7 +38,7 @@ export default function CalorieCircle({ remaining, limit, consumed, progressColo
           cx="112"
           cy="112"
           r="100"
-          stroke={getColor()}
+          stroke={balanceColor}
           strokeWidth="12"
           fill="none"
           strokeLinecap="round"
@@ -45,7 +51,8 @@ export default function CalorieCircle({ remaining, limit, consumed, progressColo
       
       <div className="absolute flex flex-col items-center justify-center">
         <motion.span
-          className={`font-bold text-[hsl(var(--chart-4))] text-4xl ${isOver ? 'text-red-500' : ""}`}
+          className="font-bold text-4xl"
+          style={{ color: balanceColor }}
           key={remaining}
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -53,10 +60,10 @@ export default function CalorieCircle({ remaining, limit, consumed, progressColo
           
           {remaining}
         </motion.span>
-        <span className="mt-1 text-base font-extralight text-[hsl(var(--chart-4))]">calories left
+        <span className="mt-1 text-base font-medium" style={{ color: balanceColor }}>calories left
 
         </span>
-        <span className="text-xs mt-1 text-[hsl(var(--chart-4))]">
+        <span className="text-xs mt-1 text-slate-500">
           Goal: {limit}
         </span>
       </div>

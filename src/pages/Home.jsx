@@ -357,7 +357,7 @@ export default function Home() {
 
                 {/* Calorie Circle */}
                 <motion.div className="flex justify-center mb-4" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }}>
-                  <CalorieCircle remaining={remaining} limit={dailyLimit} consumed={netCalories > 0 ? netCalories : 0} progressColor={colors.progressBar} />
+                  <CalorieCircle remaining={remaining} limit={dailyLimit} consumed={netCalories > 0 ? netCalories : 0} />
                 </motion.div>
 
                 {/* Stats Row */}

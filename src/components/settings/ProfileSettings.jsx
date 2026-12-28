@@ -466,6 +466,7 @@ export default function ProfileSettings({ profile, onSave, isLoading }) {
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto [&>button]:hidden">
           <DialogHeader>
             <DialogTitle>Display Colors</DialogTitle>
+            <p className="text-sm text-slate-500">The calorie ring and remaining balance use automatic colors.</p>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3 py-4">
             {[
@@ -475,7 +476,6 @@ export default function ProfileSettings({ profile, onSave, isLoading }) {
               { key: 'tabBackground', label: 'Tab Background' },
               { key: 'textPrimary', label: 'Text Primary' },
               { key: 'textSecondary', label: 'Text Secondary' },
-              { key: 'progressBar', label: 'Progress Bar' },
               { key: 'buttonFood', label: 'Food Button' },
               { key: 'buttonActivity', label: 'Activity Button' },
             ].map(({ key, label }) => (
